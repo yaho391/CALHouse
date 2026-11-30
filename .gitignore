@@ -1,6 +1,29 @@
+# .NET build output
+**/bin/
+**/obj/
 .vs/
-.dotnet_home/
-bin/
-obj/
 *.user
 *.suo
+
+# Python environments and bytecode
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+# Local application data; may contain household details or credentials
+**/App_Data/*.db
+**/App_Data/*.db-*
+**/App_Data/devices.json
+**/calhouse.db
+
+# Runtime logs and captured provider traffic
+*.log
+*.log.*
+tools/*_requests.jsonl
+
+# IDE metadata
+.idea/
+
+# Local diagnostic screenshots
+/ui_*.png

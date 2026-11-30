@@ -1,0 +1,4 @@
+# Desktop Flet interface
+flet==0.80.5
+requests
+httpx

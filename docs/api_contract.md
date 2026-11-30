@@ -1,158 +1,123 @@
-# CALHouse / Система управления умным домом
+# Контракт API
 
-Проект состоит из двух основных частей:
+Основной API находится в `backend/CalHouse.Api` и работает на ASP.NET Core Minimal API. Адрес локальной разработки — `http://localhost:5000`; Swagger UI в режиме Development — `/swagger`.
 
-- **backend**: `backend/CalHouse.Api` — ASP.NET Core Minimal API (`net8.0`)
-- **frontend**: `CALHouse_Test.py` — интерфейс на **Flet 0.80.5**
+Каждый маршрут ниже дополняется префиксом `/api`.
 
-Хранилище данных:
+## Авторизация
 
-- **SQLite**: `backend/CalHouse.Api/App_Data/calhouse.db`
-- **legacy JSON**: `backend/CalHouse.Api/App_Data/devices.json` синхронизируется автоматически
+| Маршрут | Доступ |
+| --- | --- |
+| `POST /auth/register` | Публичный. Первый зарегистрированный пользователь получает роль Admin, все следующие — User. |
+| `POST /auth/login` | Публичный. Возвращает bearer-токен. |
+| `GET /auth/me` | Требует bearer-токен. |
+| Остальные маршруты `/api/*` | Требуют bearer-токен. Admin может выполнять все операции. User может читать данные, переключать устройства, запускать сценарии и отправлять события. |
 
-## Что теперь реализовано
+Передавайте токен в заголовке `Authorization: Bearer <token>`. Открытая регистрация и хранение паролей в текущем коде делают API непригодным для публичного развёртывания; подробности — в разделе «Данные и безопасность» корневого README.
 
-### 1. Подключение устройств
-Поддерживается полноценное добавление устройств с параметрами:
+## Учётные записи
 
-- название
-- уникальный `externalId`
-- тип устройства
-- provider
-- протокол
-- канал
-- привязка к комнате
-- производитель / модель
-- connection-параметры
+| Метод | Маршрут | Назначение |
+| --- | --- | --- |
+| `POST` | `/auth/register` | Регистрация: `login`, `password`, `confirmPassword`. |
+| `POST` | `/auth/login` | Вход: `login`, `password`. |
+| `GET` | `/auth/me` | Текущий пользователь. |
+| `GET` | `/users` | Список пользователей; Admin. |
+| `PUT` | `/users/{id}/role` | Изменить роль; Admin. |
+| `PUT` | `/users/{id}/active` | Включить или заблокировать аккаунт; Admin. |
+| `PUT` | `/users/{id}/password` | Сбросить пароль; Admin. |
 
-При создании и обновлении устройства backend:
+## Каталог устройств
 
-- проверяет уникальность идентификатора
-- валидирует обязательные connection-поля
-- выполняет тест связи
-- сохраняет статус подключения: `connected` / `no_connection` / `unknown`
+| Метод | Маршрут | Назначение |
+| --- | --- | --- |
+| `GET` | `/device-catalog` | Весь каталог типов и провайдеров. |
+| `GET` | `/device-catalog/types` | Типы устройств. |
+| `GET` | `/device-catalog/providers` | Провайдеры. |
+| `GET` | `/device-catalog/types/{typeCode}/providers` | Провайдеры для указанного типа. |
+| `GET` | `/device-catalog/form-schema?typeCode=…&providerCode=…` | Схема формы подключения. |
 
-Подготовлены provider-модели для реальных устройств и интеграций:
+## Устройства и события
 
-- `Shelly`
-- `Tasmota`
-- `MQTT`
-- `Zigbee2MQTT`
-- `Home Assistant entity`
-- `IP Camera`
-- `Custom HTTP`
-- `Custom TCP`
-- `mock`
+| Метод | Маршрут | Назначение |
+| --- | --- | --- |
+| `GET` | `/devices?roomId={id}` | Список устройств; фильтр по комнате необязателен. |
+| `GET` | `/devices/{id}` | Устройство по ID. |
+| `POST` | `/devices` | Добавить устройство. |
+| `PUT` | `/devices/{id}` | Изменить устройство. |
+| `PUT` | `/devices/{id}/toggle` | Поставить переключение состояния в очередь. |
+| `PUT` | `/devices/{id}/room` | Перенести устройство в комнату. |
+| `DELETE` | `/devices/{id}` | Удалить устройство. |
+| `POST` | `/devices/validate-connection` | Проверить параметры соединения. |
+| `POST` | `/events` | Передать событие устройства. |
 
-### 2. Автоматизация по событиям
-Добавлены правила вида:
+## Комнаты
 
-- если событие датчика подходит под условие,
-- то выполняется действие над устройством **или** запускается сценарий
+| Метод | Маршрут | Назначение |
+| --- | --- | --- |
+| `GET` | `/rooms` | Список комнат. |
+| `GET` | `/rooms/{id}` | Комната по ID. |
+| `GET` | `/rooms/{id}/devices` | Устройства в комнате. |
+| `POST` | `/rooms` | Создать комнату. |
+| `PUT` | `/rooms/{id}` | Изменить комнату. |
+| `DELETE` | `/rooms/{id}` | Удалить комнату, если это позволяет её текущее содержимое. |
 
-Поддерживается:
+## Сценарии
 
-- хранение правил в БД
-- включение / выключение правил
-- приём событий через API
-- автоматическая проверка условий
-- журналирование срабатываний
-- история запусков правил
+| Метод | Маршрут | Назначение |
+| --- | --- | --- |
+| `GET` | `/scenes` | Список сценариев. |
+| `GET` | `/scenes/{id}` | Сценарий по ID. |
+| `GET` | `/scenes/{id}/runs?limit={n}` | История запусков. |
+| `POST` | `/scenes` | Создать сценарий. |
+| `PUT` | `/scenes/{id}` | Изменить сценарий. |
+| `DELETE` | `/scenes/{id}` | Удалить сценарий. |
+| `POST` | `/scenes/{id}/run` | Поставить запуск в очередь. |
 
-### 3. Расписание
-Добавлено расписание по времени:
+## Правила автоматизации
 
-- запуск по `HH:mm`
-- выбор дней недели
-- действие над устройством **или** запуск сценария
-- логирование запусков
-- история выполнения
-- фоновая проверка расписаний через hosted service
+| Метод | Маршрут | Назначение |
+| --- | --- | --- |
+| `GET` | `/rules` | Список правил. |
+| `GET` | `/rules/{id}` | Правило по ID. |
+| `GET` | `/rules/{id}/runs?limit={n}` | История срабатываний. |
+| `POST` | `/rules` | Создать правило. |
+| `PUT` | `/rules/{id}` | Изменить правило. |
+| `PUT` | `/rules/{id}/enabled` | Включить или выключить правило. |
+| `DELETE` | `/rules/{id}` | Удалить правило. |
 
-## Основные эндпоины
+## Расписание
 
-### Каталог и устройства
-- `GET /api/device-catalog`
-- `GET /api/devices`
-- `GET /api/devices/{id}`
-- `POST /api/devices`
-- `PUT /api/devices/{id}`
-- `PUT /api/devices/{id}/toggle`
-- `PUT /api/devices/{id}/room`
-- `DELETE /api/devices/{id}`
-- `POST /api/devices/validate-connection`
-- `POST /api/events`
+| Метод | Маршрут | Назначение |
+| --- | --- | --- |
+| `GET` | `/schedules` | Список расписаний. |
+| `GET` | `/schedules/{id}` | Запись расписания по ID. |
+| `GET` | `/schedules/{id}/runs?limit={n}` | История запусков. |
+| `POST` | `/schedules` | Создать расписание. |
+| `PUT` | `/schedules/{id}` | Изменить расписание. |
+| `PUT` | `/schedules/{id}/enabled` | Включить или выключить расписание. |
+| `POST` | `/schedules/run-due` | Поставить готовые действия в очередь. |
+| `DELETE` | `/schedules/{id}` | Удалить расписание. |
 
-### Комнаты
-- `GET /api/rooms`
-- `GET /api/rooms/{id}`
-- `GET /api/rooms/{id}/devices`
-- `POST /api/rooms`
-- `PUT /api/rooms/{id}`
-- `DELETE /api/rooms/{id}`
+## Демонстрация и журнал
 
-### Сценарии
-- `GET /api/scenes`
-- `GET /api/scenes/{id}`
-- `GET /api/scenes/{id}/runs`
-- `POST /api/scenes`
-- `PUT /api/scenes/{id}`
-- `DELETE /api/scenes/{id}`
-- `POST /api/scenes/{id}/run`
+| Метод | Маршрут | Назначение |
+| --- | --- | --- |
+| `POST` | `/visual-demo/events` | Имитировать событие датчика. |
+| `POST` | `/visual-demo/time` | Передать демонстрационное время или фазу. |
+| `POST` | `/visual-demo/scenarios/{scenarioId}` | Запустить демонстрационный сценарий. |
+| `GET` | `/logs?limit={n}` | Получить последние записи журнала. |
 
-### Правила
-- `GET /api/rules`
-- `GET /api/rules/{id}`
-- `GET /api/rules/{id}/runs`
-- `POST /api/rules`
-- `PUT /api/rules/{id}`
-- `PUT /api/rules/{id}/enabled`
-- `DELETE /api/rules/{id}`
+## Формат ошибок
 
-### Расписание
-- `GET /api/schedules`
-- `GET /api/schedules/{id}`
-- `GET /api/schedules/{id}/runs`
-- `POST /api/schedules`
-- `PUT /api/schedules/{id}`
-- `PUT /api/schedules/{id}/enabled`
-- `POST /api/schedules/run-due`
-- `DELETE /api/schedules/{id}`
+Обработанная ошибка содержит поля `error`, `code` и `message`:
 
-### Логи
-- `GET /api/logs?limit=80`
-
-## Запуск backend
-
-```bash
-cd backend/CalHouse.Api
-dotnet restore
-dotnet run --urls "http://localhost:5000"
+```json
+{
+  "error": "Текст ошибки",
+  "code": "DEVICE_NOT_FOUND",
+  "message": "Текст ошибки"
+}
 ```
 
-## Запуск frontend
-
-```bash
-pip install "flet==0.80.5" requests
-python CALHouse_Test.py
-```
-
-## Вкладки в Flet UI
-
-- Главная
-- Устройства
-- Комнаты
-- Сценарии
-- Правила
-- Расписание
-- История
-- Настройки
-
-## Что важно для демонстрации
-
-1. Добавить реальное устройство с `externalId` и тестом связи.
-2. Показать карточку устройства со статусом подключения.
-3. Создать правило и отправить событие через UI.
-4. Показать, что правило выполнило действие или запустило сценарий.
-5. Создать расписание и проверить запуск вручную через `Проверить сейчас`.
-6. Открыть историю и показать соответствующие логи.
+HTTP-статус зависит от причины. Клиенту следует проверять статус и поле `code`; текст сообщения может меняться.
